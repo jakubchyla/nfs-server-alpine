@@ -25,13 +25,36 @@ jobs:
         runs-on: ubuntu-latest
         steps:
             - uses: actions/checkout@v3
-            - name: Get current date
-              run: echo "BUILD_DATE=$(date "+%F")" >> $GITHUB_ENV
             - name: Log in to Dockerhub
               run: docker login --username ${{secrets.dockerhub_user}} --password ${{secrets.dockerhub_access_token}}
+            - name: Get latest semver tag
+              id: get-tag
+              run: |
+                REPO="${{ secrets.DOCKERHUB_USERNAME }}/${{inputs.image_name}}"
+                echo "Fetching tags for $REPO..."
+                LATEST_TAG=$(curl -s "https://registry.hub.docker.com/v2/repositories/${REPO}/tags?page_size=100" \
+                  | jq -r '.results[].name' \
+                  | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' \
+                  | sort -V \
+                  | tail -n1)
+                echo "Latest semver tag: $LATEST_TAG"
+                echo "latest=$LATEST_TAG" >> $GITHUB_OUTPUT
+            - name: Bump semver patch
+              id: bump-semver
+              run: |
+                VERSION=${{ steps.get-tag.outputs.latest }}
+                if [ -z "$VERSION" ] || [ "$VERSION" = "null" ]; then
+                  VERSION="0.0.0"
+                fi
+                IFS='.' read -r MAJOR MINOR PATCH <<< "$VERSION"
+                PATCH=$((PATCH + 1))
+                NEW_VERSION="$MAJOR.$MINOR.$PATCH"
+                echo "Bumped to $NEW_VERSION"
+                echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
             - name: Build image
-              run: docker build --tag ${{secrets.dockerhub_user}}/${{inputs.image_name}}:$BUILD_DATE --tag ${{secrets.dockerhub_user}}/${{inputs.image_name}}:latest ${{inputs.build_path}}
+              run: docker build --tag "${{secrets.dockerhub_user}}/${{inputs.image_name}}:${{ steps.bump-semver.outputs.version }}" --tag "${{secrets.dockerhub_user}}/${{inputs.image_name}}:latest" "${{inputs.build_path}}"
             - name: Push image
-              run: | 
-                docker push ${{secrets.dockerhub_user}}/${{inputs.image_name}}:latest
-                docker push ${{secrets.dockerhub_user}}/${{inputs.image_name}}:$BUILD_DATE
+              run: |
+                docker push "${{secrets.dockerhub_user}}/${{inputs.image_name}}:latest"
+                docker push "${{secrets.dockerhub_user}}/${{inputs.image_name}}:${{ steps.bump-semver.outputs.version }}"
+
