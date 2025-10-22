@@ -17,5 +17,5 @@ jobs:
             build_path: .
             image_name: nfs_server
         secrets:
-            dockerhub_user: ${{secrets.dockerhub_user}}
-            dockerhub_access_token: ${{secrets.dockerhub_access_token}}
+            dockerhub_user: ${{ secrets.dockerhub_user }}
+            dockerhub_access_token: ${{ secrets.dockerhub_access_token }}
